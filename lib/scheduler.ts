@@ -300,10 +300,11 @@ export function generateSchedule(
         const childcareUnder = candidates.filter(
           (s) => s.doctor.hasChildcare === true && s.accumulated < s.target
         );
-        const dayshiftPool =
+        let dayshiftPool =
           childcareUnassigned.length > 0 ? childcareUnassigned :
           childcareUnder.length > 0 ? childcareUnder :
           candidates;
+        dayshiftPool = filterRotatingOverTarget(dayshiftPool, warnings, dateStr, "日直");
 
         const chosen = pickBest(dayshiftPool);
         if (chosen) {
@@ -442,6 +443,7 @@ export function generateSchedule(
           }
         }
 
+        candidates = filterRotatingOverTarget(candidates, warnings, dateStr, "当直");
         const chosen = pickBest(candidates);
         if (chosen) {
           assignment.oncall = chosen.doctor.name;
@@ -554,6 +556,16 @@ function sortByRemaining(pool: DoctorState[]): DoctorState[] {
       return a.weekendHolidayCount - b.weekendHolidayCount;
     return a.weekendHolidayTotal - b.weekendHolidayTotal;
   });
+}
+
+// ローテ医師（救急・他科）が目標超過の場合は除外（ソフト）
+function filterRotatingOverTarget(pool: DoctorState[], warnings: string[], dateStr: string, label: string): DoctorState[] {
+  const onTarget = pool.filter(
+    (s) => !s.doctor.isRotating || s.doctor.isRotating === "own" || s.accumulated < s.target
+  );
+  if (onTarget.length > 0) return onTarget;
+  warnings.push(`${dateStr} ${label}[Soft緩和]: ローテ医師の目標超過を許容（他候補なし）`);
+  return pool;
 }
 
 function pickBest(candidates: DoctorState[]): DoctorState | null {
