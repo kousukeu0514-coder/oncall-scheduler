@@ -429,11 +429,11 @@ export function generateSchedule(
           if (seniorUnassigned.length > 0) {
             candidates = seniorUnassigned;
           } else {
-            const underMin = juniorOnly.filter((s) => s.shiftCount < minShiftTarget(years(s)));
+            const underMin = juniorOnly.filter((s) => s.shiftCount < minShiftTarget(years(s), s.doctor.isRotating));
             if (underMin.length > 0) {
               candidates = underMin;
             } else {
-              const underSoftMax = juniorOnly.filter((s) => s.shiftCount < softMaxShiftTarget(years(s)));
+              const underSoftMax = juniorOnly.filter((s) => s.shiftCount < softMaxShiftTarget(years(s), s.doctor.isRotating));
               if (underSoftMax.length > 0) {
                 candidates = underSoftMax;
               } else {
@@ -516,26 +516,23 @@ export function generateSchedule(
 }
 
 // 年次別・月間シフト最低・上限目標（回数）
-function minShiftTarget(y: number): number {
-  if (y <= 4) return 4; // 3〜4年目: 4回
-  if (y <= 5) return 3; // 5年目: 3回
-  if (y <= 7) return 2; // 6〜7年目: 2回
-  if (y <= 9) return 1; // 8〜9年目: 1回
-  return 0;
+// ローテ中（救急・他科）は同年次より2回少なく設定
+function minShiftTarget(y: number, isRotating?: string | null): number {
+  const base = y <= 4 ? 4 : y <= 5 ? 3 : y <= 7 ? 2 : y <= 9 ? 1 : 0;
+  if (isRotating === "emergency" || isRotating === "other") return Math.max(0, base - 2);
+  return base;
 }
-function softMaxShiftTarget(y: number): number {
-  if (y <= 4) return 5; // 3〜4年目: 5回（5.5コマまで許容、6はHARD_MAXで阻止）
-  if (y <= 5) return 5; // 5年目: 5回
-  if (y <= 7) return 4; // 6〜7年目: 4回
-  if (y <= 9) return 3; // 8〜9年目: 3回
-  return 99;
+function softMaxShiftTarget(y: number, isRotating?: string | null): number {
+  const base = y <= 4 ? 5 : y <= 5 ? 5 : y <= 7 ? 4 : y <= 9 ? 3 : 99;
+  if (isRotating === "emergency" || isRotating === "other") return Math.max(1, base - 2);
+  return base;
 }
 
 function juniorBonus(s: DoctorState): number {
   const y = s.doctor.yearsOfExperience ?? 99;
   if (y < 3 || y > 9) return 0;
-  const min = minShiftTarget(y);
-  const softMax = softMaxShiftTarget(y);
+  const min = minShiftTarget(y, s.doctor.isRotating);
+  const softMax = softMaxShiftTarget(y, s.doctor.isRotating);
   if (s.shiftCount < min) return 1.0;       // 最低未達: 最優先
   if (s.shiftCount < softMax) return 0.3;   // 最低〜上限内: 適度に優先
   return -0.5;                               // 上限超え: 抑制
